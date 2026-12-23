@@ -30,9 +30,9 @@ run() { node "$check" "$tmp/demo" --prd PRD.ao-prd.md 2>&1; }
 setup
 if out="$(run)"; then
   for want in 'Stage-1 ACs covered 3/3' 'error codes used 3/3' 'parallel_width=2' 'phases: 1:[M1 D1]'; do
-    printf '%s\n' "$out" | grep -qF "$want" || { echo "FAIL ok-case: missing '$want'"; printf '%s\n' "$out"; fail=1; }
+    grep -qF "$want" <<< "$out" || { echo "FAIL ok-case: missing '$want'"; printf '%s\n' "$out"; fail=1; }
   done
-  printf '%s\n' "$out" | grep -q '^ERROR' && { echo "FAIL ok-case has errors"; fail=1; }
+  grep -q '^ERROR' <<< "$out" && { echo "FAIL ok-case has errors"; fail=1; }
 else
   echo "FAIL example plan rejected:"; printf '%s\n' "$out"; fail=1
 fi
@@ -43,7 +43,7 @@ expect_error() { # name, jq filter, expected ERROR fragment
   local out
   if out="$(run)"; then
     echo "FAIL $1: checker passed"; fail=1
-  elif ! printf '%s\n' "$out" | grep -F 'ERROR' | grep -qF "$3"; then
+  elif ! grep -qF "$3" <<< "$(grep -F 'ERROR' <<< "$out")"; then
     echo "FAIL $1: no ERROR containing '$3'"; printf '%s\n' "$out" | grep -E '^(ERROR|WARN)'; fail=1
   fi
 }
@@ -66,7 +66,7 @@ expect_error course-layer  '(.tasks[] | select(.id=="U1") | .layer) = "frontend"
 setup
 sed -i.bak 's/^deps: \[D1, Q1\]/deps: [D1]/' "$tmp/demo/tasks/A1.md"
 if out="$(run)"; then echo "FAIL md-deps: checker passed"; fail=1
-elif ! printf '%s\n' "$out" | grep -qF 'A1.md: deps [D1] differ'; then echo "FAIL md-deps"; printf '%s\n' "$out" | grep '^ERROR'; fail=1; fi
+elif ! grep -qF 'A1.md: deps [D1] differ' <<< "$out"; then echo "FAIL md-deps"; printf '%s\n' "$out" | grep '^ERROR'; fail=1; fi
 
 [ "$fail" -eq 0 ] && echo "ao-break-tasks checker: ok"
 exit "$fail"
