@@ -1,0 +1,7 @@
+{
+  "actor": "ci-bot",
+  "event": "build_failed",
+  "ref": "build-1044",
+  "summary": "main: TestSendToken failed, process.env.API_URL is undefined",
+  "url": "https://ci.example.test/builds/1044"
+}

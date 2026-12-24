@@ -13,6 +13,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { parseWebhookEvent, renderEvent, type WebhookEvent } from "./event.js";
+import { guardEvent } from "./guard.js";
 
 export const SECRET_HEADER = "x-webhook-secret";
 export const MAX_BODY_BYTES = 16 * 1024;
@@ -201,13 +202,22 @@ export function createChannel(options: ChannelOptions): Channel {
       return send(res, 400, { error: "invalid_json" });
     }
 
-    // Запобіжник (б): схема. Далі йде тільки parsed.event - очищені поля,
+    // Запобіжник (б): схема. Далі йде тільки parsed.event - поля зі схеми,
     // а не сирий об'єкт body.
     const parsed = parseWebhookEvent(body);
     if (!parsed.ok) {
       log(`webhook rejected: 422 fields=${parsed.errors.map((e) => e.field).join(",")}`);
       return send(res, 422, { error: "invalid_event", errors: parsed.errors });
     }
+
+    // Запобіжник (в): вміст. Остання точка до моделі. У лог ідуть лише назви
+    // правил, відправник не дізнається навіть їх.
+    const guarded = guardEvent(parsed.event);
+    if (!guarded.ok) {
+      log(`webhook blocked: 422 rules=${guarded.rules.join(",")}`);
+      return send(res, 422, { error: "blocked_input" });
+    }
+    const event = guarded.event;
 
     const eventId = randomUUID().slice(0, 8);
     if (pending.size >= MAX_PENDING) {
@@ -216,9 +226,9 @@ export function createChannel(options: ChannelOptions): Channel {
         pending.delete(oldest);
       }
     }
-    pending.set(eventId, parsed.event);
-    await pushToSession(eventId, parsed.event);
-    log(`webhook accepted: event_id=${eventId} event=${parsed.event.event} ref=${parsed.event.ref}`);
+    pending.set(eventId, event);
+    await pushToSession(eventId, event);
+    log(`webhook accepted: event_id=${eventId} event=${event.event} ref=${event.ref}`);
     // 202: подію передано в канал; чи прочитала її сесія, Claude Code не підтверджує.
     return send(res, 202, { accepted: true, event_id: eventId });
   }

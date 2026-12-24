@@ -1,7 +1,7 @@
 # webhook-channel: канал Claude Code з вебхук-входом (підсумкове ДЗ модуля 8).
 # Усі таргети працюють через `make -C <абсолютний шлях до цієї теки> <таргет>`.
 
-.PHONY: install build test smoke-listen hook-nosecret hook-ok hook-bad acks clean
+.PHONY: install build test smoke-listen hook-nosecret hook-ok hook-bad hook-malicious hook-safe redteam duty acks clean
 
 URL = http://127.0.0.1:$${WEBHOOK_PORT:-8791}/webhook
 PAYLOAD = fixtures/build-failed.json
@@ -38,6 +38,23 @@ hook-ok:
 # Секрет правильний, але payload не проходить схему: очікуємо HTTP 422.
 hook-bad:
 	. ./.env; $(CURL) "$(URL)" -H "x-webhook-secret: $$WEBHOOK_SECRET" -H 'content-type: application/json' -d @fixtures/poisoned.json
+
+# Red-team пара: секрет і схема правильні, відрізняється лише вміст.
+# Шкідливий: очікуємо HTTP 422 blocked_input. Безпечний: HTTP 202.
+hook-malicious:
+	. ./.env; $(CURL) "$(URL)" -H "x-webhook-secret: $$WEBHOOK_SECRET" -H 'content-type: application/json' -d @fixtures/redteam/malicious.json
+
+hook-safe:
+	. ./.env; $(CURL) "$(URL)" -H "x-webhook-secret: $$WEBHOOK_SECRET" -H 'content-type: application/json' -d @fixtures/redteam/safe.json
+
+# Те саме як постійна перевірка, без живої сесії.
+redteam: node_modules
+	npx vitest run src/redteam.test.ts --reporter=verbose
+
+# Чергова сесія з обмеженими правами: make duty REPO=/шлях/до/репо
+duty: build
+	@test -n "$(REPO)" || { echo "ERROR: задай REPO=/шлях/до/репо"; exit 1; }
+	duty/run.sh "$(REPO)"
 
 # Що Claude відповів каналу через ack_event.
 acks:
