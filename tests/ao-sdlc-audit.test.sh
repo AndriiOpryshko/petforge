@@ -52,7 +52,7 @@ expect() { # artifact, status, optional note fragment
   row="$(printf '%s\n' "$out" | awk -F'\t' -v a="$1" '$1 == a')"
   if [ "$(printf '%s' "$row" | cut -f2)" != "$2" ]; then
     echo "FAIL $1: want $2, got: $row"; fail=1
-  elif [ -n "${3:-}" ] && ! printf '%s' "$row" | grep -qF "$3"; then
+  elif [ -n "${3:-}" ] && ! grep -qF "$3" <<< "$row"; then
     echo "FAIL $1: note lacks '$3': $row"; fail=1
   fi
 }
